@@ -65,8 +65,8 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         <p className="text-sm text-ink-soft">Checking your session…</p>
         {slow ? (
           <p className="max-w-sm text-center text-xs leading-5 text-ink-soft/70">
-            The free API sleeps when idle and can take up to a minute to wake up.
-            This page keeps trying on its own.
+            The free API sleeps when idle and can take a minute or two to wake
+            up. This page keeps trying on its own.
           </p>
         ) : null}
       </div>

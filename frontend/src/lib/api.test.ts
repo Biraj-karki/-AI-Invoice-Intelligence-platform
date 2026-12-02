@@ -68,13 +68,13 @@ describe("send", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const promise = getHealth();
-    const settled = expect(promise).rejects.toThrow(/waking up/);
-    await vi.advanceTimersByTimeAsync(120_000);
+    const settled = expect(promise).rejects.toThrow(/wake up/);
+    await vi.advanceTimersByTimeAsync(180_000);
 
     await settled;
     await expect(promise).rejects.toBeInstanceOf(ApiError);
     // Initial attempt plus one per configured delay.
-    expect(fetchMock).toHaveBeenCalledTimes(7);
+    expect(fetchMock).toHaveBeenCalledTimes(9);
   });
 
   it("never retries an upload: a repeated POST could duplicate an invoice", async () => {

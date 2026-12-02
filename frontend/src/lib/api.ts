@@ -26,19 +26,20 @@ export class ApiError extends Error {
 
 /**
  * A Free Render web service sleeps after 15 minutes without traffic and takes
- * roughly a minute to wake. While it is waking, Render's proxy answers with a
+ * roughly a minute to wake — sometimes longer, because migrations run before
+ * uvicorn binds the port. While it is waking, Render's proxy answers with a
  * 502 that carries no CORS headers, so the browser reports a CORS error and
- * fetch() rejects. Asking again a few seconds later is the whole fix.
+ * fetch() rejects. Asking again is the whole fix.
  */
-const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 25_000];
+const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 25_000, 30_000, 35_000];
 
 // Statuses the edge uses while the process behind it is not ready to answer.
 const TRANSIENT_STATUSES = new Set([502, 503, 504]);
 
-const UNREACHABLE_MESSAGE = `Cannot reach the API at ${API_BASE_URL}. Is the backend running?`;
+const WAKE_MESSAGE = `The API at ${API_BASE_URL} is not answering yet. Free hosting sleeps when idle and can take up to two minutes to wake up — wait a moment and try again.`;
 
-const WAKING_MESSAGE =
-  "The API is not answering yet. It is probably still waking up after a period of inactivity — wait a few seconds and try again.";
+const NOT_SAVED_MESSAGE =
+  "The API was unreachable, so nothing was saved. It may still be waking up; try again in a few seconds.";
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -85,15 +86,22 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
           ...init?.headers,
         },
       });
-    } catch (err) {
+    } catch {
       // fetch only throws for network/CORS failures, not for 4xx/5xx.
-      if (!mayRetryAgain) throw err;
+      if (!mayRetryAgain) {
+        throw new ApiError(mayRetry ? WAKE_MESSAGE : NOT_SAVED_MESSAGE, 0);
+      }
       await wait(RETRY_DELAYS_MS[attempt] ?? 0);
       continue;
     }
 
     if (!isTransient(response)) return response;
-    if (!mayRetryAgain) throw new ApiError(WAKING_MESSAGE, response.status);
+    if (!mayRetryAgain) {
+      throw new ApiError(
+        mayRetry ? WAKE_MESSAGE : NOT_SAVED_MESSAGE,
+        response.status,
+      );
+    }
 
     await wait(RETRY_DELAYS_MS[attempt] ?? 0);
   }
@@ -105,7 +113,7 @@ async function sendRequest(path: string, init?: RequestInit): Promise<Response> 
     return await send(path, init);
   } catch (err) {
     if (err instanceof ApiError) throw err;
-    throw new ApiError(UNREACHABLE_MESSAGE, 0);
+    throw new ApiError(WAKE_MESSAGE, 0);
   }
 }
 
