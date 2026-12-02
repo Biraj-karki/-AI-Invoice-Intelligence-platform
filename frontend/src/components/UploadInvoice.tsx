@@ -34,7 +34,9 @@ function busyMessage(seconds: number): string {
   if (seconds < 8) return "Reading the document and extracting fields with Gemini…";
   if (seconds < 30)
     return "Still working — Gemini is reading every page. This usually takes 10–45 seconds.";
-  return "Large or complex invoices can take up to a minute. The extraction is still running.";
+  if (seconds < 60)
+    return "Large or complex invoices can take up to a minute. The extraction is still running.";
+  return "Gemini is taking longer than usual. This can take up to 3 minutes; keep this page open.";
 }
 
 export default function UploadInvoice() {
@@ -103,10 +105,13 @@ export default function UploadInvoice() {
 
     try {
       const invoice = await createInvoice(file);
+      setFile(null);
+      if (inputRef.current !== null) inputRef.current.value = "";
       // Only navigate on success. A failed upload must leave the form usable.
       router.push(`/invoices/${invoice.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Unexpected error.");
+    } finally {
       setBusy(false);
     }
   }

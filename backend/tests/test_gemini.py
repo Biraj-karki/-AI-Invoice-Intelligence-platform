@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.core.config import Settings
 from app.services import gemini_service
 from app.services.gemini_service import GeminiError, extract_invoice
 
@@ -57,6 +58,24 @@ def test_extract_invoice_sends_schema_and_prompt() -> None:
     assert call["response_format"]["mime_type"] == "application/json"
     assert call["response_format"]["schema"]["properties"]["total_amount"]
     assert "Total Due: NPR 6130.25" in call["input"]
+
+
+def test_build_client_uses_configured_timeout_in_milliseconds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict = {}
+
+    def fake_client(**kwargs):
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(gemini_service.genai, "Client", fake_client)
+
+    gemini_service._build_client(
+        Settings(_env_file=None, gemini_timeout_seconds=180)
+    )
+
+    assert captured["http_options"]["timeout"] == 180_000
 
 
 def test_extract_invoice_wraps_api_failures() -> None:

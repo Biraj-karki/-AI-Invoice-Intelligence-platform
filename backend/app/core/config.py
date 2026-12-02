@@ -55,7 +55,7 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.6-flash"
     # Comma-separated; tried in order when the primary model is overloaded.
     gemini_fallback_models: str = "gemini-3.8-flash,gemini-3.5-flash-lite"
-    gemini_timeout_seconds: float = 90.0
+    gemini_timeout_seconds: float = 180.0
 
     @field_validator("database_url", mode="before")
     @classmethod

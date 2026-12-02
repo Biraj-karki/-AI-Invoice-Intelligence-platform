@@ -166,6 +166,7 @@ Everything lives in `backend/.env` (see `.env.example` for the full list).
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string (`postgresql+psycopg://...`) |
 | `GEMINI_API_KEY` | Google AI Studio key; extraction fails with a clear error without it |
+| `GEMINI_TIMEOUT_SECONDS` | Gemini request timeout in seconds (default: 180) |
 | `JWT_SECRET` | Signs session tokens — replace before deploying |
 | `ACCESS_TOKEN_MINUTES` | Session lifetime, default one day |
 | `ALLOW_REGISTRATION` | Set `false` once your account exists so strangers cannot sign up |

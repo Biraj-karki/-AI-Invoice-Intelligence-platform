@@ -29,6 +29,8 @@ services:
         generateValue: true
       - key: GEMINI_API_KEY
         sync: false
+      - key: GEMINI_TIMEOUT_SECONDS
+        value: "180"
       - key: CLOUDINARY_URL
         sync: false
       - key: CORS_ORIGINS
