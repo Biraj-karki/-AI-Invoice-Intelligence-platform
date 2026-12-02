@@ -39,7 +39,7 @@ const TRANSIENT_STATUSES = new Set([502, 503, 504]);
 const WAKE_MESSAGE = `The API at ${API_BASE_URL} is not answering yet. Free hosting sleeps when idle and can take up to two minutes to wake up — wait a moment and try again.`;
 
 const NOT_SAVED_MESSAGE =
-  "The API was unreachable, so nothing was saved. It may still be waking up; try again in a few seconds.";
+  "The upload did not finish, so it may not have been saved. Check the invoice list before uploading it again.";
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -185,9 +185,15 @@ export function getInvoice(id: number): Promise<InvoiceDetail> {
  * No Content-Type header on purpose: the browser must set it itself so it can
  * include the multipart boundary. Setting it by hand breaks the upload.
  */
-export function createInvoice(file: File): Promise<InvoiceDetail> {
+export async function createInvoice(file: File): Promise<InvoiceDetail> {
   const body = new FormData();
   body.append("file", file);
+
+  // An upload is a POST, so it is never retried: a repeat could store the same
+  // invoice twice. Spend the retries on a cheap GET first. If the free
+  // instance is asleep, wait for it to wake here instead of losing the file to
+  // an edge 502 seconds later.
+  await getHealth();
 
   return request<InvoiceDetail>("/api/v1/invoices", { method: "POST", body });
 }

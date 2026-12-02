@@ -78,18 +78,23 @@ describe("send", () => {
   });
 
   it("never retries an upload: a repeated POST could duplicate an invoice", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(edgeFailure());
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(200, { status: "ok" }))
+      .mockResolvedValue(edgeFailure());
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(createInvoice(file())).rejects.toMatchObject({
       status: 502,
     });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // One health check, then exactly one upload attempt.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the app's own 502 detail instead of calling it a wake-up", async () => {
     const fetchMock = vi
       .fn()
+      .mockResolvedValueOnce(jsonResponse(200, { status: "ok" }))
       .mockResolvedValue(jsonResponse(502, { detail: "Gemini timed out." }));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -97,6 +102,23 @@ describe("send", () => {
       message: "Gemini timed out.",
       status: 502,
     });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("wakes the API before it sends a file", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(edgeFailure())
+      .mockResolvedValueOnce(jsonResponse(200, { status: "ok" }))
+      .mockResolvedValueOnce(
+        jsonResponse(201, { id: 7, status: "extracted" }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const promise = createInvoice(file());
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await expect(promise).resolves.toMatchObject({ id: 7 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
