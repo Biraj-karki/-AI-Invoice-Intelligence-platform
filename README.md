@@ -130,12 +130,18 @@ backend's duplicate detection sends it to review on retry.
 ### Render demo deployment
 
 The root `render.yaml` defines a free Render API service, Next.js frontend, and
-PostgreSQL database in Singapore. Deploy them together from Render's Blueprint
-flow, then enter `GEMINI_API_KEY` and `CLOUDINARY_URL` as secrets when prompted.
-The API's database URL is normalized to the installed `psycopg` driver, and
-database migrations run on service start. The frontend is configured to call
+PostgreSQL database in Oregon (US West). Deploy them together from Render's
+Blueprint flow, then enter `GEMINI_API_KEY` and `CLOUDINARY_URL` as secrets when
+prompted. The API's database URL is normalized to the installed `psycopg` driver,
+and database migrations run on service start. The frontend is configured to call
 `https://ai-invoice-demo-api.onrender.com`; the API allows the frontend's Render
 origin through CORS.
+
+Oregon is deliberate: Google's Gemini API returns `400 User location is not
+supported for the API use` for some Render Singapore egress IPs, even though
+Singapore is on the supported-regions list. Moving the stack fixed it in
+practice. If you deploy elsewhere and see that error, it is Google's IP
+geolocation, not this app's configuration.
 
 After both services are live, open the frontend URL shown by Render and register
 your account. Create its automation token on the Account page, then set

@@ -3,7 +3,10 @@ databases:
     databaseName: invoice_db
     user: invoice_user
     plan: free
-    region: singapore
+    # Not Singapore: Google misclassifies some Render Singapore egress IPs as
+    # an unsupported country, so the Gemini API answers 400 "User location is
+    # not supported". Oregon is a region where that check passes.
+    region: oregon
     postgresMajorVersion: 17
 
 services:
@@ -11,7 +14,7 @@ services:
     name: ai-invoice-demo-api
     runtime: python
     plan: free
-    region: singapore
+    region: oregon
     rootDir: backend
     buildCommand: pip install -r requirements.txt
     # Uvicorn closes idle keep-alive connections after 5s by default, but
@@ -52,7 +55,7 @@ services:
     name: ai-invoice-demo-frontend
     runtime: node
     plan: free
-    region: singapore
+    region: oregon
     rootDir: frontend
     buildCommand: npm ci && npm run build
     startCommand: npm start
