@@ -25,30 +25,96 @@ export class ApiError extends Error {
 }
 
 /**
+ * A Free Render web service sleeps after 15 minutes without traffic and takes
+ * roughly a minute to wake. While it is waking, Render's proxy answers with a
+ * 502 that carries no CORS headers, so the browser reports a CORS error and
+ * fetch() rejects. Asking again a few seconds later is the whole fix.
+ */
+const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 25_000];
+
+// Statuses the edge uses while the process behind it is not ready to answer.
+const TRANSIENT_STATUSES = new Set([502, 503, 504]);
+
+const UNREACHABLE_MESSAGE = `Cannot reach the API at ${API_BASE_URL}. Is the backend running?`;
+
+const WAKING_MESSAGE =
+  "The API is not answering yet. It is probably still waking up after a period of inactivity — wait a few seconds and try again.";
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+/**
+ * A 502 arrives from two different places, and they mean different things:
+ * Render's edge (the app is unreachable, so retry) and this API itself (Gemini
+ * or storage failed, already explained in a JSON body). The content type tells
+ * them apart: the edge sends HTML, the app sends JSON.
+ */
+function isTransient(response: Response): boolean {
+  if (!TRANSIENT_STATUSES.has(response.status)) return false;
+  const contentType = response.headers.get("content-type") ?? "";
+  return !contentType.includes("application/json");
+}
+
+/**
+ * One fetch, retried only when repeating it is safe.
+ *
+ * A repeated GET cannot create or consume anything, so a sleeping API is
+ * retried transparently. POST, PATCH and DELETE are never retried: the first
+ * attempt may have reached the server and committed, and asking twice could
+ * create a duplicate invoice or report a confusing "already exists".
+ */
+async function send(path: string, init?: RequestInit): Promise<Response> {
+  const method = (init?.method ?? "GET").toUpperCase();
+  const mayRetry = method === "GET" || method === "HEAD";
+
+  for (let attempt = 0; ; attempt += 1) {
+    const mayRetryAgain = mayRetry && attempt < RETRY_DELAYS_MS.length;
+    const token = getToken();
+    let response: Response;
+
+    try {
+      response = await fetch(`${API_BASE_URL}${path}`, {
+        ...init,
+        headers: {
+          Accept: "application/json",
+          // Every protected route reads this; the public ones ignore it.
+          ...(token !== null ? { Authorization: `Bearer ${token}` } : {}),
+          ...init?.headers,
+        },
+      });
+    } catch (err) {
+      // fetch only throws for network/CORS failures, not for 4xx/5xx.
+      if (!mayRetryAgain) throw err;
+      await wait(RETRY_DELAYS_MS[attempt] ?? 0);
+      continue;
+    }
+
+    if (!isTransient(response)) return response;
+    if (!mayRetryAgain) throw new ApiError(WAKING_MESSAGE, response.status);
+
+    await wait(RETRY_DELAYS_MS[attempt] ?? 0);
+  }
+}
+
+/** `send`, with every failure turned into an ApiError the UI can render. */
+async function sendRequest(path: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await send(path, init);
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    throw new ApiError(UNREACHABLE_MESSAGE, 0);
+  }
+}
+
+/**
  * The single place that knows how to talk to the backend.
  * Every page and component goes through here, never through fetch() directly.
  */
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let response: Response;
-  const token = getToken();
-
-  try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...init,
-      headers: {
-        Accept: "application/json",
-        // Every protected route reads this; the public ones ignore it.
-        ...(token !== null ? { Authorization: `Bearer ${token}` } : {}),
-        ...init?.headers,
-      },
-    });
-  } catch {
-    // fetch only throws for network/CORS failures, not for 4xx/5xx.
-    throw new ApiError(
-      `Cannot reach the API at ${API_BASE_URL}. Is the backend running?`,
-      0,
-    );
-  }
+  const response = await sendRequest(path, init);
 
   if (!response.ok) {
     let detail = response.statusText || `Request failed (${response.status})`;
@@ -173,20 +239,9 @@ export async function exportInvoicesCsv(params?: {
   if (params?.status) search.set("status", params.status);
 
   const query = search.toString();
-  const token = getToken();
-  let response: Response;
-
-  try {
-    response = await fetch(
-      `${API_BASE_URL}/api/v1/invoices/export.csv${query ? `?${query}` : ""}`,
-      { headers: token !== null ? { Authorization: `Bearer ${token}` } : {} },
-    );
-  } catch {
-    throw new ApiError(
-      `Cannot reach the API at ${API_BASE_URL}. Is the backend running?`,
-      0,
-    );
-  }
+  const response = await sendRequest(
+    `/api/v1/invoices/export.csv${query ? `?${query}` : ""}`,
+  );
 
   if (!response.ok) {
     throw new ApiError(
@@ -279,19 +334,7 @@ export function revokeAutomationToken(): Promise<void> {
  * never ends up in a URL, browser history or a server access log.
  */
 export async function getInvoiceFile(id: number): Promise<Blob> {
-  const token = getToken();
-  let response: Response;
-
-  try {
-    response = await fetch(`${API_BASE_URL}/api/v1/invoices/${id}/file`, {
-      headers: token !== null ? { Authorization: `Bearer ${token}` } : {},
-    });
-  } catch {
-    throw new ApiError(
-      `Cannot reach the API at ${API_BASE_URL}. Is the backend running?`,
-      0,
-    );
-  }
+  const response = await sendRequest(`/api/v1/invoices/${id}/file`);
 
   if (!response.ok) {
     throw new ApiError(

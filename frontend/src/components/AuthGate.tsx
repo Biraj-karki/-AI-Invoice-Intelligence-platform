@@ -17,6 +17,7 @@ import { clearToken, getToken } from "@/lib/session";
 export default function AuthGate({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [ready, setReady] = useState(false);
+  const [slow, setSlow] = useState(false);
 
   useEffect(() => {
     if (getToken() === null) {
@@ -25,6 +26,13 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     }
 
     let cancelled = false;
+
+    // A sleeping free instance answers nothing for up to a minute. Say so
+    // instead of letting the spinner look stuck and inviting a refresh, which
+    // would only restart the wait.
+    const timer = setTimeout(() => {
+      if (!cancelled) setSlow(true);
+    }, 5_000);
 
     getMe()
       .then(() => {
@@ -46,14 +54,21 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [router]);
 
   if (!ready) {
     return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3">
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 px-6">
         <span className="h-6 w-6 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" />
         <p className="text-sm text-ink-soft">Checking your session…</p>
+        {slow ? (
+          <p className="max-w-sm text-center text-xs leading-5 text-ink-soft/70">
+            The free API sleeps when idle and can take up to a minute to wake up.
+            This page keeps trying on its own.
+          </p>
+        ) : null}
       </div>
     );
   }

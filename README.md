@@ -145,6 +145,13 @@ This is a temporary demo setup: Render's free web service sleeps after inactivit
 and its free PostgreSQL database expires after 30 days. It is not suitable for
 reliable, ongoing invoice intake.
 
+Waking up (or deploying) a free instance also means roughly a minute of `502`
+responses. Those come from Render's edge, so they carry no CORS headers and the
+browser reports them as CORS errors; the API itself is usually healthy. Read
+requests are retried with backoff in `frontend/src/lib/api.ts` so a cold start
+resolves on its own. Uploads are never retried automatically, because a repeated
+`POST` could save the same invoice twice.
+
 ### Import the n8n workflow
 
 1. Import the JSON file above into n8n.

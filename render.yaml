@@ -14,7 +14,11 @@ services:
     region: singapore
     rootDir: backend
     buildCommand: pip install -r requirements.txt
-    startCommand: python -m alembic upgrade head && python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    # Uvicorn closes idle keep-alive connections after 5s by default, but
+    # Render's edge may reuse them for longer, which surfaces as random 502s.
+    # 65s keeps the two in step; proxy headers make the client IP and scheme
+    # correct behind Render's proxy.
+    startCommand: python -m alembic upgrade head && python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*' --timeout-keep-alive 65 --timeout-graceful-shutdown 15
     healthCheckPath: /api/v1/health
     envVars:
       - key: PYTHON_VERSION
